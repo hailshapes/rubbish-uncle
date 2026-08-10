@@ -1,7 +1,7 @@
 {
-  "name": "rubbish-uncle",
+  "name": "scriblio-lan",
   "version": "1.0.0",
-  "description": "Rubbish Uncle — LAN party drawing game with a real whiteboard",
+  "description": "LAN-based Scribbl.io clone for in-person play",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

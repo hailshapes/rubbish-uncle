@@ -1,100 +1,89 @@
 # Rubbish Uncle
 
-A LAN party drawing game inspired by Skribbl.io — but you draw on a **real whiteboard** and guess on your phones.
+Rubbish Uncle is a local multiplayer drawing and guessing game.
 
-No drawing canvas in the app. One person draws on a whiteboard; everyone else joins from their browser on the same Wi‑Fi and types guesses.
+One player draws on a real whiteboard. Everyone else joins from a phone or laptop on the same Wi-Fi and types guesses in the browser.
 
-## Quick start
+## What You Need
+
+- Node.js 18 or newer
+- npm
+- One computer to host the game
+- Phones or laptops for players
+- Everyone on the same Wi-Fi network
+
+## Run The Game
+
+From this folder:
 
 ```bash
 npm install
 npm start
 ```
 
-The server prints two URLs:
+The terminal will print links like this:
 
-- **Local (host):** `http://localhost:3000`
-- **LAN (everyone else):** `http://<your-ip>:3000` — share this with players
-
-Open the LAN URL on phones/laptops. Enter a name to join. The first player is the **admin** (⭐).
-
-## Requirements
-
-- Node.js 18+ (any recent LTS is fine)
-- All players on the **same Wi‑Fi** (or phone hotspot)
-- Host machine firewall must allow incoming connections on port **3000**
-
-### If players cannot connect
-
-1. Confirm everyone is on the same network (not guest Wi‑Fi vs main Wi‑Fi).
-2. Use the exact LAN URL printed when the server starts.
-3. On macOS: **System Settings → Network → Firewall** — allow Node.js incoming connections.
-4. Many hotel/public networks block device-to-device traffic. Use a **phone hotspot** instead.
-
-## How to play
-
-1. **Join** — each player opens the LAN URL and enters a name.
-2. **Lobby** — admin can reorder players, set rounds (1–10), and turn timer (30–180s).
-3. **Start** — admin clicks **Start Game** (need at least 2 players).
-4. **Draw turn** — current drawer picks easy / medium / hard / impossible; they draw on the whiteboard.
-5. **Guess** — others type guesses; correct guesses are hidden from other players.
-6. **Score** — points depend on difficulty, guess speed, and how many people get it. Drawer gets the most if everyone guesses; penalties if nobody does (except impossible).
-7. **End** — after all rounds, admin can start a **New Game** back in the lobby.
-
-## Admin controls (lobby)
-
-| Setting | Range | Default |
-|---------|-------|---------|
-| Rounds | 1–10 | 3 |
-| Turn timer | 30–180s | 80s |
-| Player order | drag ▲▼ or shuffle | — |
-
-## Project layout
-
-```
-rubbish-uncle/
-├── server.js          # Game logic, Socket.io, scoring
-├── words.json         # Word bank (easy / medium / hard / impossible)
-├── used_words.json    # Auto-created; tracks words already played (persists across restarts)
-├── package.json
-└── public/
-    ├── index.html
-    ├── game.js        # Client UI
-    ├── style.css
-    └── logo.png
+```text
+Local:   http://localhost:3000
+LAN:     http://192.168.x.x:3000
 ```
 
-## Word bank
+Use the LAN link for other players. They should open it in a browser on the same Wi-Fi.
 
-Words live in `words.json`. Difficulty is about **how hard it is to draw**, not how obscure the word is.
+## How To Play
 
-- **easy** — simple objects (cat, sun, house)
-- **medium** — more detailed scenes/objects (roller coaster, pirate ship)
-- **hard** — abstract concepts (anxiety, gravity)
-- **impossible** — very hard to represent visually (cognitive dissonance, confirmation bias)
+1. Start the server with `npm start`.
+2. Open the local link on the host computer.
+3. Share the LAN link with all players.
+4. Each player enters a name and joins.
+5. The first player becomes the admin.
+6. The admin chooses rounds, timer, and player order.
+7. The admin starts the game.
+8. The drawer chooses a word and draws it on a real whiteboard.
+9. Other players type guesses in the browser.
+10. The game scores correct guesses and moves to the next drawer.
 
-Used words are stored in `used_words.json` so repeats are avoided across games and server restarts. To reset the pool, delete `used_words.json` or set it to `[]`.
+The game needs at least 2 players.
 
-## For agents / automation
+## Admin Controls
 
-**Start server:**
+The admin can:
 
-```bash
-cd /path/to/rubbish-uncle
-npm install
-npm start
+- Start the game
+- Set the number of rounds
+- Set the turn timer
+- Change or shuffle player order
+- Start a new game after the final scores
+
+## If Players Cannot Connect
+
+Try these checks:
+
+- Make sure everyone is on the same Wi-Fi.
+- Do not use guest Wi-Fi if it blocks devices from seeing each other.
+- Use the exact LAN URL printed by the server.
+- Make sure the host computer allows incoming connections for Node.js.
+- If public Wi-Fi blocks the game, use a phone hotspot.
+
+## Project Files
+
+```text
+server.js          Server, game state, scoring, and Socket.io events
+words.json         Word bank
+public/index.html  Browser UI
+public/game.js     Client-side game logic
+public/style.css   Styling
+public/logo.png    Game logo
 ```
 
-**Stop server:** `Ctrl+C` in the terminal running the server.
+`used_words.json` is created while the game runs. It remembers words that were already used, so they do not repeat too quickly. Delete it or set it to `[]` to reset used words.
 
-**Port:** 3000 (hardcoded in `server.js`).
+## Notes For Agents
 
-**No env vars or secrets required.**
+- Install dependencies with `npm install`.
+- Run the app with `npm start`.
+- The app listens on port `3000`.
+- The server binds to `0.0.0.0`, so other devices on the LAN can connect.
+- No environment variables are required.
+- Do not commit `node_modules/` or `used_words.json`.
 
-**Stack:** Node.js, Express (static files), Socket.io (real-time).
-
-**Typical flow:** host runs server → shares LAN URL → players join in browser → admin starts from lobby.
-
-## License
-
-MIT — use freely for parties and LAN games.
