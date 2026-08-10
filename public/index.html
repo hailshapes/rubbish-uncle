@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, interactive-widget=resizes-content" />
+  <title>Rubbish Uncle</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- JOIN SCREEN -->
+  <div id="joinScreen" class="screen active">
+    <div class="join-card">
+      <img src="/logo.png" alt="Rubbish Uncle" class="game-logo" />
+      <h1>Rubbish<span class="accent">Uncle</span></h1>
+      <p class="subtitle">Draw on the whiteboard, guess on your phone</p>
+      <input type="text" id="nameInput" placeholder="Enter your name" maxlength="20" autocomplete="off" />
+      <button id="joinBtn">Join Game</button>
+    </div>
+  </div>
+
+  <!-- LOBBY SCREEN -->
+  <div id="lobbyScreen" class="screen">
+    <div class="lobby-container">
+      <h2>Waiting for players...</h2>
+      <div id="lobbyPlayers" class="lobby-players"></div>
+      <p id="reorderHint" class="reorder-hint hidden">Tap arrows to set draw order</p>
+      <button id="shuffleBtn" class="shuffle-btn hidden">Shuffle Order</button>
+
+      <div id="gameSettings" class="game-settings hidden">
+        <h3>Game Settings</h3>
+        <div class="setting-row">
+          <label for="roundsSetting">Rounds</label>
+          <div class="setting-control">
+            <button class="setting-btn" data-target="roundsSetting" data-dir="-1">−</button>
+            <span id="roundsSetting" class="setting-value">3</span>
+            <button class="setting-btn" data-target="roundsSetting" data-dir="1">+</button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label for="timerSetting">Turn Timer</label>
+          <div class="setting-control">
+            <button class="setting-btn" data-target="timerSetting" data-dir="-10">−</button>
+            <span id="timerSetting" class="setting-value">80s</span>
+            <button class="setting-btn" data-target="timerSetting" data-dir="10">+</button>
+          </div>
+        </div>
+      </div>
+
+      <button id="startBtn" class="start-btn hidden">Start Game</button>
+      <p id="lobbyHint" class="lobby-hint">Waiting for the admin to start</p>
+    </div>
+  </div>
+
+  <!-- GAME SCREEN -->
+  <div id="gameScreen" class="screen">
+    <div class="game-header">
+      <div class="header-top">
+        <div class="round-info">Round <span id="roundNum">1</span>/<span id="maxRounds">3</span></div>
+        <div id="wordDisplay" class="word-display"></div>
+      </div>
+      <div class="timer-container">
+        <div id="timerBar" class="timer-bar"></div>
+        <span id="timerText" class="timer-text">80</span>
+      </div>
+    </div>
+
+    <div id="mobileScoreboard" class="mobile-scoreboard"></div>
+
+    <div class="game-body">
+      <div class="scoreboard" id="scoreboard"></div>
+      <div class="chat-area">
+        <div id="chatMessages" class="chat-messages"></div>
+        <div class="chat-input-row">
+          <input type="text" id="guessInput" placeholder="Type your guess..." autocomplete="off" />
+          <button id="guessBtn">Send</button>
+          <button id="likeBtn" class="react-btn" title="Like">👍</button>
+          <button id="dislikeBtn" class="react-btn" title="Dislike">👎</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WORD CHOICE OVERLAY -->
+  <div id="wordChoiceOverlay" class="overlay hidden">
+    <div class="overlay-card">
+      <h2>Choose a word to draw</h2>
+      <div id="wordChoices" class="word-choices"></div>
+    </div>
+  </div>
+
+  <!-- TURN END OVERLAY -->
+  <div id="turnEndOverlay" class="overlay hidden">
+    <div class="overlay-card game-over-card">
+      <p id="turnEndRound" class="turn-end-round"></p>
+      <p class="turn-end-word">The word was: <strong id="revealedWord"></strong> <span id="revealedDifficulty" class="diff-label"></span></p>
+      <p id="nextDrawerInfo" class="next-drawer-info"></p>
+      <div id="turnScores" class="final-scores"></div>
+    </div>
+  </div>
+
+  <!-- GAME OVER OVERLAY -->
+  <div id="gameOverOverlay" class="overlay hidden">
+    <div class="overlay-card game-over-card">
+      <h2>Game Over!</h2>
+      <div id="finalScores" class="final-scores"></div>
+      <button id="newGameBtn" class="start-btn hidden">New Game</button>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
