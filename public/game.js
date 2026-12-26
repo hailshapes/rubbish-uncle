@@ -496,7 +496,10 @@ socket.on("turnSkipped", () => {
 
 // IPAD HANDOFF + WORD PICK
 [ipadReadyBtn, turnEndIpadBtn].forEach((btn) =>
-  btn.addEventListener("click", () => socket.emit("ipadReady"))
+  btn.addEventListener("click", () => socket.emit("drawerReady", "ipad"))
+);
+document.querySelectorAll(".phone-draw-btn").forEach((btn) =>
+  btn.addEventListener("click", () => socket.emit("drawerReady", "phone"))
 );
 
 // Shown in the header and on the scores overlay, which stays up between turns
@@ -523,8 +526,16 @@ function updatePickPhase(state) {
   ipadOverlay.classList.toggle("hidden", !needsIpad || scoresShown);
   if (!(state.waitingForWordChoice && iAmDrawer)) wordChoiceOverlay.classList.add("hidden");
 
+  // Phone drawings only show up on the TV page, so it has to be open
+  document.querySelectorAll(".phone-draw-btn").forEach((btn) => (btn.disabled = !state.tvConnected));
+  document.querySelectorAll(".tv-hint").forEach((el) => {
+    el.textContent = state.tvConnected ? "" : `To draw on your phone, open ${location.host}/tv on the TV first`;
+  });
+  gameScreen.classList.toggle("drawing-mode", iAmDrawer && state.turnActive && state.drawMode === "phone");
+
   if (state.waitingForIpad) {
-    setPickStatus(iAmDrawer ? "" : "Waiting on iPad");
+    const waitingFor = state.tvConnected ? state.currentDrawer.name : "iPad";
+    setPickStatus(iAmDrawer ? "" : `Waiting on ${waitingFor}`);
   } else if (state.waitingForWordChoice) {
     showPickTime(state.pickTimeLeft);
   } else {
@@ -535,6 +546,103 @@ function updatePickPhase(state) {
 socket.on("pickTimerUpdate", (seconds) => {
   showPickTime(seconds);
   if (seconds <= 5) playCountdownBeep(seconds);
+});
+
+// DRAWING ON THE PHONE
+const drawCanvas = $("#drawCanvas");
+const drawing = new Drawing(drawCanvas);
+let drawColor = 0;
+let drawSize = 1;
+let drawPointer = null;
+let unsentPoints = [];
+
+function sendDrawStep(step) {
+  drawing.apply(step);
+  socket.emit("draw", step);
+}
+
+function canvasPoint(e) {
+  const r = drawCanvas.getBoundingClientRect();
+  const clamp = (n) => Math.max(0, Math.min(1000, Math.round(n * 1000)));
+  return [clamp((e.clientX - r.left) / r.width), clamp((e.clientY - r.top) / r.height)];
+}
+
+function flushPoints() {
+  if (unsentPoints.length) socket.emit("draw", { type: "points", points: unsentPoints });
+  unsentPoints = [];
+}
+setInterval(flushPoints, 40);
+
+function endStroke() {
+  flushPoints();
+  drawPointer = null;
+}
+
+drawCanvas.addEventListener("pointerdown", (e) => {
+  if (drawPointer !== null) return; // ignore extra fingers
+  e.preventDefault();
+  drawPointer = e.pointerId;
+  drawCanvas.setPointerCapture(e.pointerId);
+  sendDrawStep({ type: "start", color: drawColor, size: drawSize, points: canvasPoint(e) });
+});
+drawCanvas.addEventListener("pointermove", (e) => {
+  if (e.pointerId !== drawPointer) return;
+  const moves = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  const points = (moves.length ? moves : [e]).flatMap(canvasPoint);
+  drawing.apply({ type: "points", points });
+  unsentPoints.push(...points);
+});
+["pointerup", "pointercancel"].forEach((type) =>
+  drawCanvas.addEventListener(type, (e) => {
+    if (e.pointerId === drawPointer) endStroke();
+  })
+);
+// Older iPhones can still scroll or zoom from a touch unless this is blocked too
+drawCanvas.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false });
+
+function makeToolButtons(container, items, isSelected, select) {
+  const buttons = items.map((html) => {
+    const btn = document.createElement("button");
+    btn.className = "draw-tool";
+    btn.innerHTML = html;
+    container.appendChild(btn);
+    return btn;
+  });
+  const update = () => buttons.forEach((b, i) => b.classList.toggle("selected", isSelected(i)));
+  buttons.forEach((b, i) =>
+    b.addEventListener("click", () => {
+      select(i);
+      update();
+    })
+  );
+  update();
+}
+
+makeToolButtons(
+  $("#drawColors"),
+  DRAW_COLORS.map((c, i) => (i === DRAW_ERASER ? "🧽" : `<span class="swatch" style="background:${c}"></span>`)),
+  (i) => i === drawColor,
+  (i) => (drawColor = i)
+);
+makeToolButtons(
+  $("#drawSizes"),
+  [6, 12, 22].map((px) => `<span class="swatch" style="width:${px}px;height:${px}px;background:#fff"></span>`),
+  (i) => i === drawSize,
+  (i) => (drawSize = i)
+);
+
+$("#drawUndoBtn").addEventListener("click", () => {
+  endStroke();
+  sendDrawStep({ type: "undo" });
+});
+$("#drawClearBtn").addEventListener("click", () => {
+  endStroke();
+  sendDrawStep({ type: "clear" });
+});
+
+socket.on("drawing", (strokes) => {
+  unsentPoints = [];
+  drawing.load(strokes);
 });
 
 // TIMER

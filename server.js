@@ -13,6 +13,7 @@ const io = new Server(server, {
   pingTimeout: 30000,
 });
 
+app.get("/tv", (req, res) => res.sendFile(path.join(__dirname, "public", "tv.html")));
 app.use(express.static(path.join(__dirname, "public")));
 
 // Changes whenever the code does, so pages left open across an update reload themselves
@@ -44,6 +45,7 @@ function saveUsedWords() {
 
 const RECONNECT_GRACE_MS = 45000;
 const WORD_PICK_SECONDS = 15;
+const MAX_DRAWING_VALUES = 200000; // x and y values per drawing
 
 const game = {
   players: [],
@@ -64,6 +66,9 @@ const game = {
   pickTimer: null,
   pickTimeLeft: 0,
   nextTurnTimer: null,
+  drawMode: null, // "ipad" or "phone", chosen by the drawer each turn
+  strokes: [],
+  drawingValues: 0,
   roundTime: 80,
   maxRounds: 3,
 };
@@ -116,6 +121,56 @@ function calculateGuessPoints(timeLeft, firstGuessTimeLeft) {
   return Math.max(50, Math.round(450 * decay));
 }
 
+function isTurnActive() {
+  return game.started && !!game.currentWord && !game._endingTurn;
+}
+
+function isTvConnected() {
+  return (io.sockets.adapter.rooms.get("tv")?.size || 0) > 0;
+}
+
+// Checks one drawing step from the drawer's phone and adds it to the drawing.
+// Returns the step to pass on to the TV, or null to ignore it.
+function applyDrawStep(step) {
+  if (!step || typeof step !== "object") return null;
+  if (step.type === "undo") {
+    const removed = game.strokes.pop();
+    if (removed) game.drawingValues -= removed.points.length;
+    return { type: "undo" };
+  }
+  if (step.type === "clear") {
+    clearDrawing();
+    return { type: "clear" };
+  }
+
+  const { points } = step;
+  if (!Array.isArray(points) || points.length < 2 || points.length > 2000 || points.length % 2) return null;
+  if (!points.every(Number.isFinite)) return null;
+  if (game.drawingValues + points.length > MAX_DRAWING_VALUES) return null;
+  const clean = points.map((n) => Math.max(0, Math.min(1000, Math.round(n))));
+
+  if (step.type === "start") {
+    const { color, size } = step;
+    if (!Number.isInteger(color) || color < 0 || color > 7) return null;
+    if (!Number.isInteger(size) || size < 0 || size > 2) return null;
+    game.strokes.push({ color, size, points: clean });
+    game.drawingValues += clean.length;
+    return { type: "start", color, size, points: clean };
+  }
+  if (step.type === "points" && game.strokes.length > 0) {
+    const stroke = game.strokes[game.strokes.length - 1];
+    for (const n of clean) stroke.points.push(n);
+    game.drawingValues += clean.length;
+    return { type: "points", points: clean };
+  }
+  return null;
+}
+
+function clearDrawing() {
+  game.strokes = [];
+  game.drawingValues = 0;
+}
+
 function broadcastState() {
   const drawer = getDrawer();
   io.emit("gameState", {
@@ -137,6 +192,9 @@ function broadcastState() {
     waitingForWordChoice: game.waitingForWordChoice,
     waitingForIpad: game.waitingForIpad,
     pickTimeLeft: game.pickTimeLeft,
+    drawMode: game.drawMode,
+    turnActive: isTurnActive(),
+    tvConnected: isTvConnected(),
   });
 }
 
@@ -151,6 +209,9 @@ function resetWordPick() {
 function startTurn() {
   resetWordPick();
   game.timeLeft = game.roundTime;
+  game.drawMode = null;
+  clearDrawing();
+  io.to("tv").emit("drawing", game.strokes);
   game._endingTurn = false;
   game.guessedPlayers.clear();
   game.reactedPlayers = new Set();
@@ -167,10 +228,10 @@ function startTurn() {
   const drawer = getDrawer();
   broadcastState();
 
-  io.emit("systemMessage", `Waiting on iPad: pass it to ${drawer.name}`);
+  io.emit("systemMessage", isTvConnected() ? `Waiting on ${drawer.name}` : `Waiting on iPad: pass it to ${drawer.name}`);
 }
 
-// The drawer has the iPad: reveal the words and give them a limited time to pick
+// The drawer is ready: reveal the words and give them a limited time to pick
 function startWordPick() {
   const drawer = getDrawer();
   game.waitingForIpad = false;
@@ -203,20 +264,25 @@ function chooseWord(choice, message) {
   io.emit("systemMessage", message);
 }
 
-function sendWordInfo(playerId, restored = false) {
-  const drawer = getDrawer();
-  const isDrawer = !!drawer && playerId === drawer.id;
-  const hint = game.currentWord
+function getWordHint() {
+  return game.currentWord
     .split(" ")
     .map((w) => w.split("").map(() => "_").join(" ") + ` (${w.length})`)
     .join("  /  ");
-  emitToPlayer(playerId, "wordInfo", { word: isDrawer ? game.currentWord : hint, isDrawer, restored });
+}
+
+function sendWordInfo(playerId, restored = false) {
+  const drawer = getDrawer();
+  const isDrawer = !!drawer && playerId === drawer.id;
+  emitToPlayer(playerId, "wordInfo", { word: isDrawer ? game.currentWord : getWordHint(), isDrawer, restored });
+  if (isDrawer && game.drawMode === "phone") emitToPlayer(playerId, "drawing", game.strokes);
 }
 
 function beginRoundTimer() {
   game.timeLeft = game.roundTime;
 
   game.players.forEach((p) => sendWordInfo(p.id));
+  io.to("tv").emit("tvWord", getWordHint());
 
   broadcastState();
 
@@ -442,6 +508,24 @@ io.on("connection", (socket) => {
   console.log(`Connected: ${socket.id}`);
   socket.emit("version", APP_VERSION);
 
+  socket.on("watchTv", () => {
+    socket.join("tv");
+    socket.emit("tvInfo", { url: `http://${getLanIP()}:${PORT}` });
+    socket.emit("drawing", game.strokes);
+    if (isTurnActive()) socket.emit("tvWord", getWordHint());
+    broadcastState();
+    socket.on("disconnect", broadcastState);
+  });
+
+  socket.on("draw", (step) => {
+    const playerId = Object.keys(socketMap).find((k) => socketMap[k] === socket.id);
+    const drawer = getDrawer();
+    if (!drawer || playerId !== drawer.id) return;
+    if (game.drawMode !== "phone" || !isTurnActive()) return;
+    const applied = applyDrawStep(step);
+    if (applied) io.to("tv").emit("draw", applied);
+  });
+
   // A refreshed page rejoins without the login screen, if the player is still in the game
   socket.on("resume", (playerId) => {
     const existing = game.players.find((p) => p.id === playerId);
@@ -611,11 +695,14 @@ io.on("connection", (socket) => {
     startTurn();
   });
 
-  socket.on("ipadReady", () => {
+  socket.on("drawerReady", (mode) => {
     const playerId = Object.keys(socketMap).find((k) => socketMap[k] === socket.id);
     const drawer = getDrawer();
     if (!drawer || playerId !== drawer.id) return;
     if (!game.started || !game.waitingForIpad) return;
+    if (mode !== "ipad" && mode !== "phone") return;
+    if (mode === "phone" && !isTvConnected()) return;
+    game.drawMode = mode;
     startWordPick();
   });
 
@@ -772,5 +859,6 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`  ========================`);
   console.log(`  Local:   http://localhost:${PORT}`);
   console.log(`  LAN:     http://${ip}:${PORT}`);
+  console.log(`  TV:      http://${ip}:${PORT}/tv  (shows drawings made on a phone)`);
   console.log(`\n  Share the LAN URL with players on your network!\n`);
 });

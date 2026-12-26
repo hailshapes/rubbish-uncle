@@ -2,7 +2,7 @@
 
 Rubbish Uncle is a local multiplayer drawing and guessing game.
 
-One player draws on a real whiteboard. Everyone else joins from a phone or laptop on the same Wi-Fi and types guesses in the browser.
+One player draws on a shared iPad, a whiteboard, or their own phone. Everyone else joins from a phone or laptop on the same Wi-Fi and types guesses in the browser.
 
 ## What You Need
 
@@ -39,11 +39,15 @@ Use the LAN link for other players. They should open it in a browser on the same
 5. The first player becomes the admin.
 6. The admin chooses rounds, timer, and player order.
 7. The admin starts the game.
-8. The drawer chooses a word and draws it on a real whiteboard.
+8. The drawer taps "I have the iPad" or "Draw on my phone", then has 15 seconds to pick a word before one is picked for them.
 9. Other players type guesses in the browser.
 10. The game scores correct guesses and moves to the next drawer.
 
 The game needs at least 2 players.
+
+## Drawing On A Phone
+
+Open `http://<LAN address>:3000/tv` in a browser on the TV, or on a computer connected to it. Phone drawings appear there, along with the blanks, timer and scores. "Draw on my phone" stays disabled until a TV page is open.
 
 ## Admin Controls
 
@@ -54,6 +58,9 @@ The admin can:
 - Set the turn timer
 - Change or shuffle player order
 - Start a new game after the final scores
+- Skip a turn or remove a player during the game (gear button)
+
+If the admin is disconnected for 45 seconds, another connected player becomes admin.
 
 ## If Players Cannot Connect
 
@@ -73,6 +80,8 @@ words.json         Word bank
 public/index.html  Browser UI
 public/game.js     Client-side game logic
 public/style.css   Styling
+public/draw.js     Drawing code shared by the phone and TV pages
+public/tv.html     TV page (with tv.js and tv.css)
 public/logo.png    Game logo
 ```
 

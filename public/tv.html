@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rubbish Uncle TV</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="tv.css" />
+</head>
+<body>
+  <main class="tv">
+    <section class="tv-stage">
+      <canvas id="tvCanvas"></canvas>
+      <div id="tvMessage" class="tv-message"></div>
+    </section>
+    <aside class="tv-side">
+      <div class="tv-top">
+        <span id="tvRound"></span>
+        <span id="tvTimer" class="tv-timer"></span>
+      </div>
+      <div id="tvWord" class="tv-word"></div>
+      <div id="tvScores" class="tv-scores"></div>
+      <div class="tv-join">Join at <strong id="tvUrl"></strong></div>
+    </aside>
+  </main>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="draw.js"></script>
+  <script src="tv.js"></script>
+</body>
+</html>

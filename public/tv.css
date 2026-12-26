@@ -1,0 +1,106 @@
+.tv {
+  display: flex;
+  height: 100%;
+  gap: 2vw;
+  padding: 2vh 2vw;
+}
+
+.tv-stage {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#tvCanvas {
+  border-radius: 12px;
+}
+
+.tv-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: var(--bg);
+  font-size: 4vw;
+  font-weight: 800;
+}
+
+.tv-message:empty {
+  display: none;
+}
+
+.tv-side {
+  width: 32vw;
+  display: flex;
+  flex-direction: column;
+  gap: 2vh;
+  min-height: 0;
+}
+
+.tv-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 1.6vw;
+  font-weight: 700;
+  color: var(--accent-light);
+}
+
+.tv-timer {
+  font-size: 5vw;
+  line-height: 1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tv-timer.danger {
+  color: var(--red);
+}
+
+.tv-word {
+  min-height: 5vh;
+  font-size: 1.9vw;
+  font-weight: 800;
+  color: var(--yellow);
+  overflow-wrap: anywhere;
+}
+
+.tv-scores {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.tv-score {
+  display: flex;
+  gap: 1vw;
+  padding: 0.7vh 1vw;
+  font-size: 1.5vw;
+  font-weight: 700;
+  border-radius: 8px;
+}
+
+.tv-score span:first-child {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tv-score.drawing {
+  background: rgba(124, 58, 237, 0.3);
+}
+
+.tv-score.guessed {
+  color: var(--green);
+}
+
+.tv-join {
+  font-size: 1.3vw;
+  color: var(--text-dim);
+}
