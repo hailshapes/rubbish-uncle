@@ -40,6 +40,12 @@ function playDangerTick() {
   playTone(900, 0.08, "square", 0.12);
 }
 
+// Loud beep for the last 5 seconds of any timer; the final one is higher and longer
+function playCountdownBeep(secondsLeft) {
+  const last = secondsLeft === 1;
+  playTone(last ? 1320 : 990, last ? 0.5 : 0.25, "square", 0.35);
+}
+
 function playCorrectGuess() {
   playTone(523, 0.12, "sine", 0.15);
   setTimeout(() => playTone(659, 0.12, "sine", 0.15), 100);
@@ -82,8 +88,11 @@ function playDislike() {
 }
 
 function resumeAudio() {
-  if (audioCtx.state === "suspended") audioCtx.resume();
+  if (audioCtx.state !== "running") audioCtx.resume();
 }
+
+// Phones keep sound off until a tap, and can suspend it again in the background
+["touchend", "click"].forEach((type) => document.addEventListener(type, resumeAudio));
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -114,6 +123,15 @@ const finalScores = $("#finalScores");
 const likeBtn = $("#likeBtn");
 const dislikeBtn = $("#dislikeBtn");
 const newGameBtn = $("#newGameBtn");
+const ipadOverlay = $("#ipadOverlay");
+const ipadReadyBtn = $("#ipadReadyBtn");
+const turnEndIpad = $("#turnEndIpad");
+const turnEndIpadBtn = $("#turnEndIpadBtn");
+const pickCountdown = $("#pickCountdown");
+const turnEndStatus = $("#turnEndStatus");
+let iAmDrawer = false;
+let showingPickStatus = false;
+
 function showScreen(screen) {
   [joinScreen, lobbyScreen, gameScreen].forEach((s) =>
     s.classList.remove("active")
@@ -387,6 +405,8 @@ socket.on("gameState", (state) => {
     }
   }
 
+  updatePickPhase(state);
+
   // Guess input state
   if (state.currentDrawer && state.currentDrawer.id === myId) {
     guessInput.disabled = true;
@@ -406,6 +426,49 @@ socket.on("gameState", (state) => {
   }
 });
 
+// IPAD HANDOFF + WORD PICK
+[ipadReadyBtn, turnEndIpadBtn].forEach((btn) =>
+  btn.addEventListener("click", () => socket.emit("ipadReady"))
+);
+
+// Shown in the header and on the scores overlay, which stays up between turns
+function setPickStatus(text) {
+  if (!text && !showingPickStatus) return;
+  showingPickStatus = !!text;
+  wordDisplay.textContent = text;
+  wordDisplay.style.color = "#fbbf24";
+  turnEndStatus.textContent = text;
+  turnEndStatus.classList.toggle("hidden", !text);
+}
+
+function showPickTime(seconds) {
+  pickCountdown.textContent = `${seconds}s left`;
+  if (!iAmDrawer) setPickStatus(`Picking a word: ${seconds}s`);
+}
+
+function updatePickPhase(state) {
+  iAmDrawer = !!state.currentDrawer && state.currentDrawer.id === myId;
+  // Button goes under the scores; the popup covers cases with no scores up (first turn, page reload)
+  const needsIpad = state.waitingForIpad && iAmDrawer;
+  const scoresShown = !turnEndOverlay.classList.contains("hidden");
+  turnEndIpad.classList.toggle("hidden", !(needsIpad && scoresShown));
+  ipadOverlay.classList.toggle("hidden", !needsIpad || scoresShown);
+  if (!(state.waitingForWordChoice && iAmDrawer)) wordChoiceOverlay.classList.add("hidden");
+
+  if (state.waitingForIpad) {
+    setPickStatus(iAmDrawer ? "" : "Waiting on iPad");
+  } else if (state.waitingForWordChoice) {
+    showPickTime(state.pickTimeLeft);
+  } else {
+    setPickStatus("");
+  }
+}
+
+socket.on("pickTimerUpdate", (seconds) => {
+  showPickTime(seconds);
+  if (seconds <= 5) playCountdownBeep(seconds);
+});
+
 // TIMER
 socket.on("timerUpdate", (time) => {
   const pct = (time / 80) * 100;
@@ -415,7 +478,8 @@ socket.on("timerUpdate", (time) => {
   timerBar.classList.remove("warning", "danger");
   if (time <= 10) {
     timerBar.classList.add("danger");
-    playDangerTick();
+    if (time > 5) playDangerTick();
+    else if (time > 0) playCountdownBeep(time);
   } else if (time <= 25) {
     timerBar.classList.add("warning");
     if (time % 5 === 0) playWarningTick();
@@ -428,6 +492,7 @@ socket.on("wordInfo", (data) => {
   hasReacted = false;
   likeBtn.disabled = false;
   dislikeBtn.disabled = false;
+  setPickStatus("");
   wordDisplay.textContent = data.word;
   if (data.isDrawer) {
     wordDisplay.style.color = "#34d399";

@@ -32,6 +32,7 @@ function saveUsedWords() {
 }
 
 const RECONNECT_GRACE_MS = 45000;
+const WORD_PICK_SECONDS = 15;
 
 const game = {
   players: [],
@@ -48,6 +49,9 @@ const game = {
   scores: {},
   wordChoices: [],
   waitingForWordChoice: false,
+  waitingForIpad: false,
+  pickTimer: null,
+  pickTimeLeft: 0,
   roundTime: 80,
   maxRounds: 3,
 };
@@ -118,10 +122,21 @@ function broadcastState() {
     roundTime: game.roundTime,
     currentDrawer: drawer ? { id: drawer.id, name: drawer.name } : null,
     waitingForWordChoice: game.waitingForWordChoice,
+    waitingForIpad: game.waitingForIpad,
+    pickTimeLeft: game.pickTimeLeft,
   });
 }
 
+function resetWordPick() {
+  clearInterval(game.pickTimer);
+  game.pickTimer = null;
+  game.pickTimeLeft = 0;
+  game.waitingForIpad = false;
+  game.waitingForWordChoice = false;
+}
+
 function startTurn() {
+  resetWordPick();
   game._endingTurn = false;
   game.guessedPlayers.clear();
   game.reactedPlayers = new Set();
@@ -131,20 +146,51 @@ function startTurn() {
     game.scoresAtTurnStart[p.id] = game.scores[p.id] || 0;
   });
   game.wordChoices = getWordChoices();
-  game.waitingForWordChoice = true;
+  game.waitingForIpad = true;
   game.currentWord = "";
   game.currentDifficulty = 0;
 
   const drawer = getDrawer();
-  emitToPlayer(drawer.id, "chooseWord", game.wordChoices);
   broadcastState();
 
+  io.emit("systemMessage", `Waiting on iPad: pass it to ${drawer.name}`);
+}
+
+// The drawer has the iPad: reveal the words and give them a limited time to pick
+function startWordPick() {
+  const drawer = getDrawer();
+  game.waitingForIpad = false;
+  game.waitingForWordChoice = true;
+  game.pickTimeLeft = WORD_PICK_SECONDS;
+
+  emitToPlayer(drawer.id, "chooseWord", game.wordChoices);
+  broadcastState();
   io.emit("systemMessage", `${drawer.name} is choosing a word...`);
+
+  game.pickTimer = setInterval(() => {
+    game.pickTimeLeft--;
+    if (game.pickTimeLeft > 0) {
+      io.emit("pickTimerUpdate", game.pickTimeLeft);
+      return;
+    }
+    const choice = game.wordChoices[Math.floor(Math.random() * game.wordChoices.length)];
+    emitToPlayer(drawer.id, "systemMessage", `Time's up! Your word is: ${choice.word}`);
+    chooseWord(choice, `${drawer.name} ran out of time and got a random word!`);
+  }, 1000);
+}
+
+function chooseWord(choice, message) {
+  resetWordPick();
+  game.currentWord = choice.word.toLowerCase();
+  game.currentDifficulty = choice.points;
+  persistedUsedWords.add(game.currentWord);
+  saveUsedWords();
+  beginRoundTimer();
+  io.emit("systemMessage", message);
 }
 
 function beginRoundTimer() {
   game.timeLeft = game.roundTime;
-  game.waitingForWordChoice = false;
 
   const drawer = getDrawer();
   const wordHint = game.currentWord
@@ -253,6 +299,7 @@ function nextTurn() {
 
 function endGame() {
   game.started = false;
+  resetWordPick();
 
   const sorted = game.players
     .map((p) => ({ name: p.name, score: game.scores[p.id] || 0 }))
@@ -268,7 +315,6 @@ function endGame() {
   game.turnNumber = 0;
   game.guessedPlayers.clear();
   game.wordChoices = [];
-  game.waitingForWordChoice = false;
 }
 
 function getSocketId(playerId) {
@@ -313,6 +359,7 @@ function removePlayer(playerId) {
     const drawer = getDrawer();
     if (drawer && drawer.id === playerId) {
       clearInterval(game.timer);
+      resetWordPick();
       if (game.currentDrawerIndex >= game.players.length) {
         game.currentDrawerIndex = game.players.length - 1;
       }
@@ -473,7 +520,7 @@ io.on("connection", (socket) => {
     game.turnNumber = 0;
     game.guessedPlayers.clear();
     game.wordChoices = [];
-    game.waitingForWordChoice = false;
+    resetWordPick();
 
     io.emit("backToLobby");
     broadcastState();
@@ -499,20 +546,24 @@ io.on("connection", (socket) => {
     startTurn();
   });
 
+  socket.on("ipadReady", () => {
+    const playerId = Object.keys(socketMap).find((k) => socketMap[k] === socket.id);
+    const drawer = getDrawer();
+    if (!drawer || playerId !== drawer.id) return;
+    if (!game.started || !game.waitingForIpad) return;
+    startWordPick();
+  });
+
   socket.on("wordChosen", (chosenWord) => {
     const playerId = Object.keys(socketMap).find((k) => socketMap[k] === socket.id);
     const drawer = getDrawer();
     if (!drawer || playerId !== drawer.id) return;
+    if (!game.waitingForWordChoice) return;
 
     const choice = game.wordChoices.find((c) => c.word === chosenWord);
     if (!choice) return;
 
-    game.currentWord = choice.word.toLowerCase();
-    game.currentDifficulty = choice.points;
-    persistedUsedWords.add(game.currentWord);
-    saveUsedWords();
-    beginRoundTimer();
-    io.emit("systemMessage", `${drawer.name} has chosen a word!`);
+    chooseWord(choice, `${drawer.name} has chosen a word!`);
   });
 
   socket.on("react", (type) => {

@@ -80,10 +80,20 @@
     </div>
   </div>
 
+  <!-- IPAD READY OVERLAY -->
+  <div id="ipadOverlay" class="overlay hidden">
+    <div class="overlay-card">
+      <h2>Your turn to draw!</h2>
+      <p class="pick-hint">Tap once you have the iPad. You'll get 15 seconds to pick a word.</p>
+      <button id="ipadReadyBtn" class="start-btn">I have the iPad</button>
+    </div>
+  </div>
+
   <!-- WORD CHOICE OVERLAY -->
   <div id="wordChoiceOverlay" class="overlay hidden">
     <div class="overlay-card">
       <h2>Choose a word to draw</h2>
+      <p id="pickCountdown" class="pick-status"></p>
       <div id="wordChoices" class="word-choices"></div>
     </div>
   </div>
@@ -94,7 +104,12 @@
       <p id="turnEndRound" class="turn-end-round"></p>
       <p class="turn-end-word">The word was: <strong id="revealedWord"></strong> <span id="revealedDifficulty" class="diff-label"></span></p>
       <p id="nextDrawerInfo" class="next-drawer-info"></p>
+      <p id="turnEndStatus" class="pick-status hidden"></p>
       <div id="turnScores" class="final-scores"></div>
+      <div id="turnEndIpad" class="turn-end-ipad hidden">
+        <p>Your turn! You'll get 15 seconds to pick a word.</p>
+        <button id="turnEndIpadBtn" class="start-btn">I have the iPad</button>
+      </div>
     </div>
   </div>
 
