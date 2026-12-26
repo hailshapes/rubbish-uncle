@@ -1,0 +1,6 @@
+{
+  "easy": ["easy one", "easy two", "easy three"],
+  "medium": ["medium one", "medium two", "medium three"],
+  "hard": ["hard one", "hard two", "hard three"],
+  "impossible": ["impossible one", "impossible two", "impossible three"]
+}

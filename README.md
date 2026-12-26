@@ -30,6 +30,8 @@ LAN:     http://192.168.x.x:3000
 
 Use the LAN link for other players. They should open it in a browser on the same Wi-Fi.
 
+To try things out without using up real words, run `npm run test-game` instead. It uses the words in `test_words.json` and does not change `used_words.json`.
+
 ## How To Play
 
 1. Start the server with `npm start`.
@@ -47,7 +49,9 @@ The game needs at least 2 players.
 
 ## Drawing On A Phone
 
-Open `http://<LAN address>:3000/tv` in a browser on the TV, or on a computer connected to it. Phone drawings appear there, along with the blanks, timer and scores. "Draw on my phone" stays disabled until a TV page is open.
+When the drawer picks "Draw on my phone", the drawing appears live on every player's own screen.
+
+For a big screen as well, open `http://<LAN address>:3000/tv` in a browser on the TV or a computer connected to it. It shows the drawing, blanks, timer and scores. This is optional.
 
 ## Admin Controls
 
@@ -58,7 +62,8 @@ The admin can:
 - Set the turn timer
 - Change or shuffle player order
 - Start a new game after the final scores
-- Skip a turn or remove a player during the game (gear button)
+- Remove a player, in the lobby (✕ button) or during the game (gear button)
+- Skip a turn during the game (gear button)
 
 If the admin is disconnected for 45 seconds, another connected player becomes admin.
 

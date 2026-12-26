@@ -82,6 +82,7 @@
     <div class="game-body">
       <div class="scoreboard" id="scoreboard"></div>
       <div class="chat-area">
+        <div class="draw-canvas-wrap watch-wrap"><canvas id="watchCanvas"></canvas></div>
         <div id="chatMessages" class="chat-messages"></div>
         <div class="chat-input-row">
           <input type="text" id="guessInput" placeholder="Type your guess..." autocomplete="off" />
@@ -100,7 +101,6 @@
       <p class="pick-hint">Tap when you're ready. You'll get 15 seconds to pick a word.</p>
       <button id="ipadReadyBtn" class="start-btn">I have the iPad</button>
       <button class="phone-draw-btn">Draw on my phone</button>
-      <p class="tv-hint"></p>
     </div>
   </div>
 
@@ -125,7 +125,6 @@
         <p>Your turn! You'll get 15 seconds to pick a word.</p>
         <button id="turnEndIpadBtn" class="start-btn">I have the iPad</button>
         <button class="phone-draw-btn">Draw on my phone</button>
-        <p class="tv-hint"></p>
       </div>
     </div>
   </div>

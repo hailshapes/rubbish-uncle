@@ -4,7 +4,8 @@
   "description": "LAN-based Scribbl.io clone for in-person play",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test-game": "node server.js --test"
   },
   "dependencies": {
     "express": "^4.18.2",

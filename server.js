@@ -26,7 +26,10 @@ const APP_VERSION = (() => {
   return hash.digest("hex");
 })();
 
-const WORDS_PATH = path.join(__dirname, "words.json");
+// "npm run test-game": use test words and leave used_words.json alone
+const TEST_MODE = process.argv.includes("--test");
+
+const WORDS_PATH = path.join(__dirname, TEST_MODE ? "test_words.json" : "words.json");
 const USED_WORDS_PATH = path.join(__dirname, "used_words.json");
 
 const WORDS = JSON.parse(fs.readFileSync(WORDS_PATH, "utf-8"));
@@ -40,6 +43,7 @@ try {
 }
 
 function saveUsedWords() {
+  if (TEST_MODE) return;
   fs.writeFileSync(USED_WORDS_PATH, JSON.stringify([...persistedUsedWords], null, 2));
 }
 
@@ -125,12 +129,8 @@ function isTurnActive() {
   return game.started && !!game.currentWord && !game._endingTurn;
 }
 
-function isTvConnected() {
-  return (io.sockets.adapter.rooms.get("tv")?.size || 0) > 0;
-}
-
 // Checks one drawing step from the drawer's phone and adds it to the drawing.
-// Returns the step to pass on to the TV, or null to ignore it.
+// Returns the step to pass on to everyone watching, or null to ignore it.
 function applyDrawStep(step) {
   if (!step || typeof step !== "object") return null;
   if (step.type === "undo") {
@@ -194,7 +194,6 @@ function broadcastState() {
     pickTimeLeft: game.pickTimeLeft,
     drawMode: game.drawMode,
     turnActive: isTurnActive(),
-    tvConnected: isTvConnected(),
   });
 }
 
@@ -211,7 +210,7 @@ function startTurn() {
   game.timeLeft = game.roundTime;
   game.drawMode = null;
   clearDrawing();
-  io.to("tv").emit("drawing", game.strokes);
+  io.emit("drawing", game.strokes);
   game._endingTurn = false;
   game.guessedPlayers.clear();
   game.reactedPlayers = new Set();
@@ -228,7 +227,7 @@ function startTurn() {
   const drawer = getDrawer();
   broadcastState();
 
-  io.emit("systemMessage", isTvConnected() ? `Waiting on ${drawer.name}` : `Waiting on iPad: pass it to ${drawer.name}`);
+  io.emit("systemMessage", `Waiting on ${drawer.name}`);
 }
 
 // The drawer is ready: reveal the words and give them a limited time to pick
@@ -275,7 +274,7 @@ function sendWordInfo(playerId, restored = false) {
   const drawer = getDrawer();
   const isDrawer = !!drawer && playerId === drawer.id;
   emitToPlayer(playerId, "wordInfo", { word: isDrawer ? game.currentWord : getWordHint(), isDrawer, restored });
-  if (isDrawer && game.drawMode === "phone") emitToPlayer(playerId, "drawing", game.strokes);
+  if (game.drawMode === "phone") emitToPlayer(playerId, "drawing", game.strokes);
 }
 
 function beginRoundTimer() {
@@ -514,7 +513,6 @@ io.on("connection", (socket) => {
     socket.emit("drawing", game.strokes);
     if (isTurnActive()) socket.emit("tvWord", getWordHint());
     broadcastState();
-    socket.on("disconnect", broadcastState);
   });
 
   socket.on("draw", (step) => {
@@ -523,7 +521,7 @@ io.on("connection", (socket) => {
     if (!drawer || playerId !== drawer.id) return;
     if (game.drawMode !== "phone" || !isTurnActive()) return;
     const applied = applyDrawStep(step);
-    if (applied) io.to("tv").emit("draw", applied);
+    if (applied) socket.broadcast.emit("draw", applied);
   });
 
   // A refreshed page rejoins without the login screen, if the player is still in the game
@@ -701,7 +699,6 @@ io.on("connection", (socket) => {
     if (!drawer || playerId !== drawer.id) return;
     if (!game.started || !game.waitingForIpad) return;
     if (mode !== "ipad" && mode !== "phone") return;
-    if (mode === "phone" && !isTvConnected()) return;
     game.drawMode = mode;
     startWordPick();
   });
@@ -857,8 +854,9 @@ server.listen(PORT, "0.0.0.0", () => {
   const ip = getLanIP();
   console.log(`\n  Rubbish Uncle Game Server`);
   console.log(`  ========================`);
+  if (TEST_MODE) console.log("  TEST MODE: using test words, used words are not saved");
   console.log(`  Local:   http://localhost:${PORT}`);
   console.log(`  LAN:     http://${ip}:${PORT}`);
-  console.log(`  TV:      http://${ip}:${PORT}/tv  (shows drawings made on a phone)`);
+  console.log(`  TV:      http://${ip}:${PORT}/tv  (optional big screen)`);
   console.log(`\n  Share the LAN URL with players on your network!\n`);
 });

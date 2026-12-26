@@ -370,11 +370,12 @@ socket.on("gameState", (state) => {
             ? `<span class="lobby-arrows">
                 <button class="arrow-btn" data-dir="up" data-idx="${i}" ${i === 0 ? "disabled" : ""}>▲</button>
                 <button class="arrow-btn" data-dir="down" data-idx="${i}" ${i === state.players.length - 1 ? "disabled" : ""}>▼</button>
+                ${p.id === myId ? "" : `<button class="lobby-remove" data-id="${esc(p.id)}" title="Remove player">✕</button>`}
               </span>`
             : "";
           return `<div class="lobby-player-row ${p.isAdmin ? "admin" : ""}">
             <span class="lobby-order">${i + 1}.</span>
-            <span class="lobby-name">${esc(p.name)}${p.isAdmin ? " ⭐" : ""}</span>
+            <span class="lobby-name">${esc(p.name)}${p.isAdmin ? " ⭐" : ""}${p.connected ? "" : ` <span class="offline">offline</span>`}</span>
             ${adminControls}
           </div>`;
         }
@@ -470,8 +471,8 @@ $("#skipTurnBtn").addEventListener("click", () => {
   manageOverlay.classList.add("hidden");
 });
 // First tap asks, second tap removes
-managePlayers.addEventListener("click", (e) => {
-  const btn = e.target.closest("button");
+function handleRemoveClick(e) {
+  const btn = e.target.closest("button[data-id]");
   if (!btn) return;
   if (btn.classList.contains("confirm")) {
     socket.emit("removePlayer", btn.dataset.id);
@@ -479,7 +480,9 @@ managePlayers.addEventListener("click", (e) => {
     btn.classList.add("confirm");
     btn.textContent = "Sure?";
   }
-});
+}
+managePlayers.addEventListener("click", handleRemoveClick);
+lobbyPlayers.addEventListener("click", handleRemoveClick);
 
 socket.on("removed", () => {
   localStorage.removeItem("scriblioPlayerId");
@@ -526,16 +529,12 @@ function updatePickPhase(state) {
   ipadOverlay.classList.toggle("hidden", !needsIpad || scoresShown);
   if (!(state.waitingForWordChoice && iAmDrawer)) wordChoiceOverlay.classList.add("hidden");
 
-  // Phone drawings only show up on the TV page, so it has to be open
-  document.querySelectorAll(".phone-draw-btn").forEach((btn) => (btn.disabled = !state.tvConnected));
-  document.querySelectorAll(".tv-hint").forEach((el) => {
-    el.textContent = state.tvConnected ? "" : `To draw on your phone, open ${location.host}/tv on the TV first`;
-  });
-  gameScreen.classList.toggle("drawing-mode", iAmDrawer && state.turnActive && state.drawMode === "phone");
+  const phoneDrawing = state.turnActive && state.drawMode === "phone";
+  gameScreen.classList.toggle("drawing-mode", phoneDrawing && iAmDrawer);
+  gameScreen.classList.toggle("watching-mode", phoneDrawing && !iAmDrawer);
 
   if (state.waitingForIpad) {
-    const waitingFor = state.tvConnected ? state.currentDrawer.name : "iPad";
-    setPickStatus(iAmDrawer ? "" : `Waiting on ${waitingFor}`);
+    setPickStatus(iAmDrawer ? "" : `Waiting on ${state.currentDrawer.name}`);
   } else if (state.waitingForWordChoice) {
     showPickTime(state.pickTimeLeft);
   } else {
@@ -551,6 +550,7 @@ socket.on("pickTimerUpdate", (seconds) => {
 // DRAWING ON THE PHONE
 const drawCanvas = $("#drawCanvas");
 const drawing = new Drawing(drawCanvas);
+const watching = new Drawing($("#watchCanvas")); // what guessers see
 let drawColor = 0;
 let drawSize = 1;
 let drawPointer = null;
@@ -643,7 +643,9 @@ $("#drawClearBtn").addEventListener("click", () => {
 socket.on("drawing", (strokes) => {
   unsentPoints = [];
   drawing.load(strokes);
+  watching.load(structuredClone(strokes));
 });
+socket.on("draw", (step) => watching.apply(step));
 
 // TIMER
 function renderTimer(time) {

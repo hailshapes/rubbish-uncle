@@ -1075,17 +1075,6 @@ body {
   cursor: pointer;
 }
 
-.phone-draw-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
-.tv-hint:not(:empty) {
-  margin: 8px 0 0;
-  font-size: 0.8rem;
-  color: var(--text-dim);
-}
-
 .draw-pad {
   display: none;
   flex: 1;
@@ -1176,4 +1165,45 @@ body {
   height: 24px;
   border-radius: 50%;
   border: 1px solid rgba(255, 255, 255, 0.5);
+}
+
+/* Guessers: drawing above a short chat, which gives way first when the keyboard is up */
+.watch-wrap {
+  display: none;
+}
+
+#gameScreen.watching-mode .watch-wrap {
+  display: flex;
+  flex: 1 1 220px;
+  margin: 8px;
+}
+
+#gameScreen.watching-mode .chat-messages {
+  flex: 0 8 110px;
+  min-height: 30px;
+}
+
+#gameScreen.watching-mode .mobile-scoreboard {
+  display: none;
+}
+
+#watchCanvas {
+  border-radius: 8px;
+}
+
+.lobby-remove {
+  min-width: 36px;
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--red);
+  background: none;
+  color: var(--red);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lobby-remove.confirm {
+  background: var(--red);
+  color: var(--bg);
 }
