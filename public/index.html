@@ -57,6 +57,7 @@
       <div class="header-top">
         <div class="round-info">Round <span id="roundNum">1</span>/<span id="maxRounds">3</span></div>
         <div id="wordDisplay" class="word-display"></div>
+        <button id="manageBtn" class="manage-btn hidden" title="Manage game">⚙️</button>
       </div>
       <div class="timer-container">
         <div id="timerBar" class="timer-bar"></div>
@@ -110,6 +111,16 @@
         <p>Your turn! You'll get 15 seconds to pick a word.</p>
         <button id="turnEndIpadBtn" class="start-btn">I have the iPad</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ADMIN OVERLAY -->
+  <div id="manageOverlay" class="overlay hidden">
+    <div class="overlay-card">
+      <h2>Manage game</h2>
+      <button id="skipTurnBtn" class="start-btn">Skip this turn</button>
+      <div id="managePlayers" class="manage-players"></div>
+      <button id="manageCloseBtn" class="shuffle-btn">Close</button>
     </div>
   </div>
 

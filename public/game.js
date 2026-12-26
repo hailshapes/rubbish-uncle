@@ -131,6 +131,11 @@ const pickCountdown = $("#pickCountdown");
 const turnEndStatus = $("#turnEndStatus");
 let iAmDrawer = false;
 let showingPickStatus = false;
+let turnLength = 80;
+let pageVersion = null;
+const manageBtn = $("#manageBtn");
+const manageOverlay = $("#manageOverlay");
+const managePlayers = $("#managePlayers");
 
 function showScreen(screen) {
   [joinScreen, lobbyScreen, gameScreen].forEach((s) =>
@@ -194,12 +199,19 @@ socket.on("joined", (data) => {
   }
 });
 
+socket.on("version", (version) => {
+  if (pageVersion && pageVersion !== version) location.reload();
+  pageVersion = version;
+});
+
 // Auto-reconnect when socket reconnects
 socket.on("connect", () => {
   const savedId = localStorage.getItem("scriblioPlayerId");
   const savedName = localStorage.getItem("scriblioPlayerName");
   if (savedId && savedName && myId) {
     socket.emit("joinGame", { name: savedName, playerId: savedId });
+  } else if (savedId) {
+    socket.emit("resume", savedId);
   }
 });
 
@@ -297,6 +309,10 @@ socket.on("gameState", (state) => {
   if (!state.started && gameActive) {
     gameActive = false;
   }
+
+  turnLength = state.roundTime;
+  renderTimer(state.timeLeft);
+  updateAdmin(state);
 
   roundNum.textContent = state.roundNumber;
   maxRounds.textContent = state.maxRounds;
@@ -426,6 +442,58 @@ socket.on("gameState", (state) => {
   }
 });
 
+// ADMIN: skip a turn or remove a player
+function updateAdmin(state) {
+  const me = state.players.find((p) => p.id === myId);
+  isAdmin = !!me && me.isAdmin;
+  startBtn.classList.toggle("hidden", !isAdmin);
+  lobbyHint.classList.toggle("hidden", isAdmin);
+  if (!isAdmin) newGameBtn.classList.add("hidden");
+  manageBtn.classList.toggle("hidden", !isAdmin || !state.started);
+  if (!isAdmin || !state.started) manageOverlay.classList.add("hidden");
+
+  managePlayers.innerHTML = state.players
+    .filter((p) => p.id !== myId)
+    .map(
+      (p) => `<div class="manage-row">
+        <span class="manage-name">${esc(p.name)}${p.connected ? "" : ` <span class="offline">offline</span>`}</span>
+        <button data-id="${esc(p.id)}">Remove</button>
+      </div>`
+    )
+    .join("");
+}
+
+manageBtn.addEventListener("click", () => manageOverlay.classList.remove("hidden"));
+$("#manageCloseBtn").addEventListener("click", () => manageOverlay.classList.add("hidden"));
+$("#skipTurnBtn").addEventListener("click", () => {
+  socket.emit("skipTurn");
+  manageOverlay.classList.add("hidden");
+});
+// First tap asks, second tap removes
+managePlayers.addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  if (btn.classList.contains("confirm")) {
+    socket.emit("removePlayer", btn.dataset.id);
+  } else {
+    btn.classList.add("confirm");
+    btn.textContent = "Sure?";
+  }
+});
+
+socket.on("removed", () => {
+  localStorage.removeItem("scriblioPlayerId");
+  myId = null;
+  location.reload();
+});
+
+socket.on("turnSkipped", () => {
+  turnEndOverlay.classList.add("hidden");
+  wordChoiceOverlay.classList.add("hidden");
+  setPickStatus("");
+  wordDisplay.textContent = "";
+});
+
 // IPAD HANDOFF + WORD PICK
 [ipadReadyBtn, turnEndIpadBtn].forEach((btn) =>
   btn.addEventListener("click", () => socket.emit("ipadReady"))
@@ -470,18 +538,19 @@ socket.on("pickTimerUpdate", (seconds) => {
 });
 
 // TIMER
-socket.on("timerUpdate", (time) => {
-  const pct = (time / 80) * 100;
-  timerBar.style.width = pct + "%";
+function renderTimer(time) {
+  timerBar.style.width = Math.min(100, (time / turnLength) * 100) + "%";
   timerText.textContent = time;
+  timerBar.classList.toggle("danger", time <= 10);
+  timerBar.classList.toggle("warning", time > 10 && time <= 25);
+}
 
-  timerBar.classList.remove("warning", "danger");
+socket.on("timerUpdate", (time) => {
+  renderTimer(time);
   if (time <= 10) {
-    timerBar.classList.add("danger");
     if (time > 5) playDangerTick();
     else if (time > 0) playCountdownBeep(time);
   } else if (time <= 25) {
-    timerBar.classList.add("warning");
     if (time % 5 === 0) playWarningTick();
   }
 });
@@ -489,16 +558,18 @@ socket.on("timerUpdate", (time) => {
 // WORD INFO
 socket.on("wordInfo", (data) => {
   turnEndOverlay.classList.add("hidden");
-  hasReacted = false;
-  likeBtn.disabled = false;
-  dislikeBtn.disabled = false;
+  if (!data.restored) {
+    hasReacted = false;
+    likeBtn.disabled = false;
+    dislikeBtn.disabled = false;
+  }
   setPickStatus("");
   wordDisplay.textContent = data.word;
   if (data.isDrawer) {
     wordDisplay.style.color = "#34d399";
   } else {
     wordDisplay.style.color = "#fbbf24";
-    playRoundStart();
+    if (!data.restored) playRoundStart();
   }
 });
 
@@ -552,7 +623,7 @@ socket.on("chatMessage", (data) => {
 });
 
 socket.on("systemMessage", (msg) => {
-  addChatMsg(msg, "system");
+  addChatMsg(esc(msg), "system");
   if (msg.includes("Everyone guessed")) playAllGuessed();
 });
 
@@ -671,4 +742,5 @@ nameInput.addEventListener("focus", () => {
   setTimeout(() => window.scrollTo(0, 0), 300);
 });
 
+nameInput.value = localStorage.getItem("scriblioPlayerName") || "";
 nameInput.focus();

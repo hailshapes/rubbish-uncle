@@ -4,6 +4,7 @@ const { Server } = require("socket.io");
 const os = require("os");
 const path = require("path");
 const fs = require("fs");
+const crypto = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
@@ -13,6 +14,16 @@ const io = new Server(server, {
 });
 
 app.use(express.static(path.join(__dirname, "public")));
+
+// Changes whenever the code does, so pages left open across an update reload themselves
+const APP_VERSION = (() => {
+  const hash = crypto.createHash("sha1").update(fs.readFileSync(__filename));
+  const dir = path.join(__dirname, "public");
+  for (const file of fs.readdirSync(dir).sort()) {
+    if (/\.(html|js|css)$/.test(file)) hash.update(fs.readFileSync(path.join(dir, file)));
+  }
+  return hash.digest("hex");
+})();
 
 const WORDS_PATH = path.join(__dirname, "words.json");
 const USED_WORDS_PATH = path.join(__dirname, "used_words.json");
@@ -52,6 +63,7 @@ const game = {
   waitingForIpad: false,
   pickTimer: null,
   pickTimeLeft: 0,
+  nextTurnTimer: null,
   roundTime: 80,
   maxRounds: 3,
 };
@@ -112,6 +124,7 @@ function broadcastState() {
       name: p.name,
       score: game.scores[p.id] || 0,
       isAdmin: p.id === game.adminId,
+      connected: isConnected(p.id),
       isDrawing: drawer && p.id === drawer.id,
       hasGuessed: game.guessedPlayers.has(p.id),
     })),
@@ -137,6 +150,7 @@ function resetWordPick() {
 
 function startTurn() {
   resetWordPick();
+  game.timeLeft = game.roundTime;
   game._endingTurn = false;
   game.guessedPlayers.clear();
   game.reactedPlayers = new Set();
@@ -189,22 +203,20 @@ function chooseWord(choice, message) {
   io.emit("systemMessage", message);
 }
 
-function beginRoundTimer() {
-  game.timeLeft = game.roundTime;
-
+function sendWordInfo(playerId, restored = false) {
   const drawer = getDrawer();
-  const wordHint = game.currentWord
+  const isDrawer = !!drawer && playerId === drawer.id;
+  const hint = game.currentWord
     .split(" ")
     .map((w) => w.split("").map(() => "_").join(" ") + ` (${w.length})`)
     .join("  /  ");
+  emitToPlayer(playerId, "wordInfo", { word: isDrawer ? game.currentWord : hint, isDrawer, restored });
+}
 
-  game.players.forEach((p) => {
-    if (p.id === drawer.id) {
-      emitToPlayer(p.id, "wordInfo", { word: game.currentWord, isDrawer: true });
-    } else {
-      emitToPlayer(p.id, "wordInfo", { word: wordHint, isDrawer: false });
-    }
-  });
+function beginRoundTimer() {
+  game.timeLeft = game.roundTime;
+
+  game.players.forEach((p) => sendWordInfo(p.id));
 
   broadcastState();
 
@@ -273,9 +285,23 @@ function endTurn() {
 
   broadcastState();
 
-  setTimeout(() => {
-    nextTurn();
-  }, 5000);
+  scheduleNextTurn(5000);
+}
+
+function scheduleNextTurn(delay) {
+  clearTimeout(game.nextTurnTimer);
+  game.nextTurnTimer = setTimeout(nextTurn, delay);
+}
+
+// Abandon the current turn without drawer points or penalties
+function skipTurn(message) {
+  clearInterval(game.timer);
+  resetWordPick();
+  game._endingTurn = true;
+  game.currentWord = "";
+  io.emit("turnSkipped");
+  io.emit("systemMessage", message);
+  scheduleNextTurn(1500);
 }
 
 function nextTurn() {
@@ -299,6 +325,8 @@ function nextTurn() {
 
 function endGame() {
   game.started = false;
+  clearInterval(game.timer);
+  clearTimeout(game.nextTurnTimer);
   resetWordPick();
 
   const sorted = game.players
@@ -326,7 +354,18 @@ function emitToPlayer(playerId, event, data) {
   if (sid) io.to(sid).emit(event, data);
 }
 
+function isConnected(playerId) {
+  return io.sockets.sockets.has(socketMap[playerId]);
+}
+
+function makeAdmin(player) {
+  game.adminId = player.id;
+  io.emit("systemMessage", `${player.name} is now the admin.`);
+  emitToPlayer(player.id, "becameAdmin");
+}
+
 function removePlayer(playerId) {
+  const wasDrawer = game.started && getDrawer()?.id === playerId;
   const idx = game.players.findIndex((p) => p.id === playerId);
   if (idx === -1) return;
 
@@ -337,34 +376,29 @@ function removePlayer(playerId) {
   delete game.scores[playerId];
   game.guessedPlayers.delete(playerId);
   delete socketMap[playerId];
-
-  if (game.adminId === playerId) {
-    game.adminId = game.players.length > 0 ? game.players[0].id : null;
-    if (game.adminId) {
-      const newAdmin = game.players.find((p) => p.id === game.adminId);
-      io.emit("systemMessage", `${newAdmin.name} is now the admin.`);
-      emitToPlayer(game.adminId, "becameAdmin");
-    }
-  }
+  clearTimeout(disconnectTimers[playerId]);
+  delete disconnectTimers[playerId];
 
   if (game.started) {
     if (game.players.length < 2) {
-      clearInterval(game.timer);
-      game.started = false;
       io.emit("systemMessage", "Not enough players. Game ended.");
       endGame();
+      broadcastState();
       return;
     }
 
-    const drawer = getDrawer();
-    if (drawer && drawer.id === playerId) {
-      clearInterval(game.timer);
-      resetWordPick();
-      if (game.currentDrawerIndex >= game.players.length) {
-        game.currentDrawerIndex = game.players.length - 1;
-      }
-      io.emit("systemMessage", "Drawer left! Skipping turn...");
-      setTimeout(() => nextTurn(), 2000);
+    // Keep pointing at the same drawer, or just before the next one if the drawer left
+    if (idx <= game.currentDrawerIndex) game.currentDrawerIndex--;
+
+    if (wasDrawer && !game._endingTurn) {
+      skipTurn("Drawer left! Skipping turn...");
+    } else if (
+      game.currentWord &&
+      !game._endingTurn &&
+      game.guessedPlayers.size >= game.players.length - 1
+    ) {
+      io.emit("systemMessage", "Everyone guessed the word!");
+      endTurn();
     }
   }
 
@@ -390,14 +424,44 @@ function reconnectPlayer(socket, existing, playerId, name) {
   io.emit("systemMessage", `${existing.name} reconnected!`);
   broadcastState();
 
+  sendTurnInProgress(playerId);
+}
+
+// Catch up a player who joined or refreshed partway through a turn
+function sendTurnInProgress(playerId) {
   const drawer = getDrawer();
-  if (drawer && drawer.id === playerId && game.waitingForWordChoice) {
-    socket.emit("chooseWord", game.wordChoices);
+  if (!game.started || !drawer) return;
+  if (game.waitingForWordChoice && drawer.id === playerId) {
+    emitToPlayer(playerId, "chooseWord", game.wordChoices);
+  } else if (game.currentWord && !game._endingTurn) {
+    sendWordInfo(playerId, true);
   }
 }
 
 io.on("connection", (socket) => {
   console.log(`Connected: ${socket.id}`);
+  socket.emit("version", APP_VERSION);
+
+  // A refreshed page rejoins without the login screen, if the player is still in the game
+  socket.on("resume", (playerId) => {
+    const existing = game.players.find((p) => p.id === playerId);
+    if (existing) reconnectPlayer(socket, existing, existing.id, existing.name);
+  });
+
+  socket.on("removePlayer", (targetId) => {
+    const playerId = Object.keys(socketMap).find((k) => socketMap[k] === socket.id);
+    if (playerId !== game.adminId || targetId === playerId) return;
+    if (!game.players.some((p) => p.id === targetId)) return;
+    emitToPlayer(targetId, "removed");
+    removePlayer(targetId);
+  });
+
+  socket.on("skipTurn", () => {
+    const playerId = Object.keys(socketMap).find((k) => socketMap[k] === socket.id);
+    if (playerId !== game.adminId) return;
+    if (!game.started || game._endingTurn) return;
+    skipTurn("The admin skipped this turn.");
+  });
 
   socket.on("joinGame", (data) => {
     let name, playerId;
@@ -450,6 +514,7 @@ io.on("connection", (socket) => {
 
     io.emit("systemMessage", `${name} joined the game!`);
     broadcastState();
+    sendTurnInProgress(playerId);
   });
 
   socket.on("rerollWords", () => {
@@ -635,6 +700,18 @@ io.on("connection", (socket) => {
     if (!player) return;
 
     console.log(`Disconnected: ${player.name} (${playerId}), keeping in game.`);
+    broadcastState();
+
+    // Only the admin can skip or remove people, so don't leave the game without one
+    clearTimeout(disconnectTimers[playerId]);
+    disconnectTimers[playerId] = setTimeout(() => {
+      delete disconnectTimers[playerId];
+      if (game.adminId !== playerId || isConnected(playerId)) return;
+      const next = game.players.find((p) => isConnected(p.id));
+      if (!next) return;
+      makeAdmin(next);
+      broadcastState();
+    }, RECONNECT_GRACE_MS);
   });
 });
 
